@@ -9,6 +9,44 @@ A Bounded Protocol for Recursive Admissibility, Constraint Exposure, Operational
 
 ---
 
+## Run the Python implementation
+
+Python 3.8 or newer is required. The runtime and utilities use the standard library.
+
+```bash
+python -m pip install .
+python patched_demo.py
+
+# Development and tests
+python -m pip install -e ".[dev]"
+python -m pytest
+```
+
+`patched_demo.py` attaches executable falsifier checks and reduces three candidates
+to one, with named elimination traces. Its keyword checks are demonstration rules,
+not validation against external evidence. `example_scope_run.py` uses descriptive
+falsifiers: it keeps all three candidates and correctly reports zero checks applied.
+
+An executable `Falsifier(check=...)` must return a Python `bool`: `True` eliminates
+the candidate. A triggered falsifier stays marked as triggered even when another
+candidate passes it. Reports distinguish declared, executable, applied, and triggered
+falsifiers and include declared constraint counts. A critical constraint already
+marked `violated=True` stops execution; constraint descriptions are not executable
+validators. Other constraints need domain-specific checks supplied by the caller.
+
+DRE evaluates the current observation together with the preceding `window_size - 1`
+observations. Reusing a falsifier on another iteration does not count as producing
+a new falsifier. Execution stops when no further elimination occurs, so a short run
+may stop before the default five-observation drift window fills. This is insufficient
+history, not evidence that long-term drift has been ruled out. `max_iterations` and
+the DRE window must be positive integers.
+
+See [tests/README.md](tests/README.md) for the test suite. The two root `.diff` files
+and `README_*` notes are historical patch bundles; the runtime fixes are already
+integrated and those patches should not be reapplied to current `main`.
+
+---
+
 ## Prior Work & Research Foundation
 
 This framework is grounded in peer-reviewed research on recursive admissibility and entropy diagnostics. For full citations and research mapping, see [RESEARCH_REFERENCES.md](RESEARCH_REFERENCES.md) and [citations.bib](citations.bib).
@@ -897,3 +935,4 @@ For development and research contributions, see [RESEARCH_REFERENCES.md](RESEARC
 ## License
 
 See LICENSE file for terms.
+

@@ -5,7 +5,7 @@ Implements the core admissibility diagnostic from McPhetridge (2026):
 """
 
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from datetime import datetime
 import math
 
@@ -48,6 +48,8 @@ class DRECalculator:
         Args:
             window_size: Number of iterations to track for drift detection.
         """
+        if isinstance(window_size, bool) or not isinstance(window_size, int) or window_size < 1:
+            raise ValueError("window_size must be a positive integer")
         self.window_size = window_size
         self.history: List[DREResult] = []
     
@@ -108,30 +110,34 @@ class DRECalculator:
         2. F^new = 0 (no new falsifiers)
         3. E ≈ 0 (minimal eliminative work)
         """
-        if len(self.history) < self.window_size:
+        if len(self.history) < self.window_size - 1:
             return False
         
         # Check last N iterations
-        recent = self.history[-self.window_size:]
+        # Include the current observation: it has not yet been appended by calculate().
+        recent = self.history[-(self.window_size - 1):] if self.window_size > 1 else []
         
         all_delta_h_non_negative = all(r.delta_h >= 0 for r in recent)
         all_no_falsifiers = all(r.new_falsifiers_count == 0 for r in recent)
         all_minimal_work = all(r.eliminative_work < 0.01 for r in recent)
         
-        return all_delta_h_non_negative and all_no_falsifiers and all_minimal_work
+        return (all_delta_h_non_negative and all_no_falsifiers and all_minimal_work
+                and delta_h >= 0 and new_falsifiers == 0 and eliminative_work < 0.01)
     
     def check_admissibility(
         self,
         current_delta_h: float,
         current_falsifiers: int,
         current_work: float,
-    ) -> tuple[bool, str]:
+    ) -> Tuple[bool, str]:
         """Check if recursive continuation remains admissible.
         
+        Evaluates a proposed current observation without adding it to history.
+
         Returns:
             (admissible: bool, reason: str)
         """
-        if len(self.history) < self.window_size:
+        if len(self.history) < self.window_size - 1:
             return True, "Insufficient history for drift detection"
         
         # Check drift condition
@@ -164,3 +170,4 @@ class DRECalculator:
             "avg_work": sum(r.eliminative_work for r in recent) / len(recent),
             "contraction_rate": sum(1 for r in recent if r.delta_h < 0) / len(recent),
         }
+

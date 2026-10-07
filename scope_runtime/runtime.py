@@ -69,6 +69,11 @@ class ScopeRuntime:
             execution_started=datetime.now(),
             initial_candidate_count=scope_run.total_candidates(),
         )
+
+    @property
+    def specification(self) -> ScopeRun:
+        """Expose the run specification used by the documented API."""
+        return self.scope_run
     
     def execute(self, max_iterations: int = 8) -> ScopeExecutionResult:
         """Execute SCOPE protocol as a real loop, matching the paper's own
@@ -80,6 +85,8 @@ class ScopeRuntime:
         measure cycle until either no further eliminative work occurs
         or max_iterations is hit.
         """
+        if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
+            raise ValueError("max_iterations must be a positive integer")
         self.result.add_log_entry(
             f"SCOPE execution started: {self.scope_run.host_domain}"
         )
@@ -87,13 +94,18 @@ class ScopeRuntime:
         try:
             self._phase_constrain()
 
-            previous_viable = self.scope_run.total_candidates()
+            previous_viable = sum(1 for c in self.scope_run.candidate_claim_set if not c.eliminated)
 
             for iteration in range(1, max_iterations + 1):
                 self.result.iteration_count = iteration
                 self.result.add_log_entry(f"--- Iteration {iteration} ---")
 
+                applied_before = {id(f) for f in self.scope_run.domain_indexed_falsifiers if f.applied}
                 newly_eliminated = self._phase_pressure_and_prune()
+                new_falsifiers = sum(
+                    1 for f in self.scope_run.domain_indexed_falsifiers
+                    if f.applied and id(f) not in applied_before
+                )
 
                 viable_now = sum(
                     1 for c in self.scope_run.candidate_claim_set if not c.eliminated
@@ -103,9 +115,13 @@ class ScopeRuntime:
                     previous_viable=previous_viable,
                     viable_now=viable_now,
                     eliminated_this_round=newly_eliminated,
+                    new_falsifiers=new_falsifiers,
                 )
 
                 previous_viable = viable_now
+
+                if self.result.dre_history[-1].drift_detected:
+                    break
 
                 if newly_eliminated == 0:
                     self.result.add_log_entry(
@@ -122,6 +138,7 @@ class ScopeRuntime:
 
         finally:
             self.result.execution_completed = datetime.now()
+            self.result.duration_seconds = self.result.elapsed_time()
             self.result.final_viable_candidates = sum(
                 1 for c in self.scope_run.candidate_claim_set if not c.eliminated
             )
@@ -141,6 +158,9 @@ class ScopeRuntime:
         self.result.add_log_entry(
             f"  - Total candidates: {len(self.scope_run.candidate_claim_set)}"
         )
+        violated = [c.name for c in critical if c.violated]
+        if violated:
+            raise ValueError("Critical constraints already violated: " + ", ".join(violated))
     
     def _phase_pressure_and_prune(self) -> int:
         """Pressure + Prune, actually connected.
@@ -173,6 +193,10 @@ class ScopeRuntime:
 
                 falsifier.applied = True
                 triggered = falsifier.check(candidate)
+                if not isinstance(triggered, bool):
+                    raise TypeError(f"Falsifier '{falsifier.name}' must return bool")
+                # Aggregate over the run; a later passing candidate cannot erase a trigger.
+                falsifier.result = bool(falsifier.result) or triggered
 
                 if triggered:
                     falsifier.result = True
@@ -196,22 +220,17 @@ class ScopeRuntime:
                         f"(criticality {falsifier.criticality})"
                     )
                     break
-                else:
-                    falsifier.result = False
 
         self.result.add_log_entry(f"  - Eliminated this iteration: {eliminated_count}")
         return eliminated_count
 
-    def _phase_measure(self, previous_viable: int, viable_now: int, eliminated_this_round: int) -> None:
+    def _phase_measure(self, previous_viable: int, viable_now: int, eliminated_this_round: int,
+                       new_falsifiers: int) -> None:
         """Measure: Calculate eliminative work and DRE for this iteration."""
-        new_falsifiers_applied = sum(
-            1 for f in self.scope_run.domain_indexed_falsifiers if f.applied
-        )
-
         dre_result = self.dre_calculator.calculate(
             viable_candidates=viable_now,
             previous_viable_count=previous_viable,
-            new_falsifiers=new_falsifiers_applied,
+            new_falsifiers=new_falsifiers,
             eliminative_work=eliminated_this_round * 0.25,
         )
 
@@ -272,7 +291,15 @@ class ScopeRuntime:
                 "survival_rate": self.result.survival_rate(),
             },
             "falsifiers": {
-                "total_applied": len(self.scope_run.domain_indexed_falsifiers),
+                "total": len(self.scope_run.domain_indexed_falsifiers),
+                "total_applied": sum(f.applied for f in self.scope_run.domain_indexed_falsifiers),
+                "executable": sum(f.is_executable() for f in self.scope_run.domain_indexed_falsifiers),
+                "triggered": sum(f.result is True for f in self.scope_run.domain_indexed_falsifiers),
+            },
+            "constraints": {
+                "total": self.scope_run.total_constraints(),
+                "critical": len(self.scope_run.critical_constraints()),
+                "violated": sum(c.violated for c in self.scope_run.explicit_constraints),
             },
             "dre_results": {
                 "final_delta_h": (
@@ -301,3 +328,4 @@ class ScopeRuntime:
             "admissible": self.result.admissible,
             "termination_reason": self.result.termination_reason,
         }
+

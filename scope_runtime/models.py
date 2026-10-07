@@ -75,6 +75,13 @@ class Falsifier:
     result: Optional[bool] = None  # True if falsifier triggered
     evidence: Optional[str] = None
 
+    def __post_init__(self) -> None:
+        """Validate the check and its yield weight at construction."""
+        if self.check is not None and not callable(self.check):
+            raise TypeError("check must be callable or None")
+        if not 0.0 <= self.criticality <= 1.0:
+            raise ValueError("criticality must be between 0.0 and 1.0")
+
     def is_executable(self) -> bool:
         return self.check is not None
 
@@ -135,3 +142,4 @@ class ScopeRun:
     def get_falsifiers_for_domain(self, domain: str) -> List[Falsifier]:
         """Get all falsifiers for a specific domain."""
         return [f for f in self.domain_indexed_falsifiers if f.domain == domain]
+

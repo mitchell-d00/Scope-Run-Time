@@ -16,4 +16,14 @@ where = ["."]
 include = ["scope_runtime*", "scope_utils*"]
 
 [project.optional-dependencies]
-dev = ["pytest", "flake8", "mypy"]
+dev = ["pytest>=6.2.5", "pytest-cov>=2.12.1", "black>=21.9b0", "flake8>=3.9.2", "mypy>=0.910"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "unit: isolated component tests",
+    "integration: runtime workflow tests",
+    "slow: larger scenario tests",
+    "edge_case: boundary and empty-input tests",
+]
+

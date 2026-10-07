@@ -171,7 +171,8 @@ class GovernanceCostAnalyzer:
             "total_estimated_overhead": min(overhead, 1.0),
             "overhead_factors": {
                 "governance_cost_coefficient": scope_run.governance_recursion_cost,
-                "constraints_per_candidate": total_constraints / total_candidates,
-                "falsifiers_per_candidate": total_falsifiers / total_candidates,
+                "constraints_per_candidate": total_constraints / max(1, total_candidates),
+                "falsifiers_per_candidate": total_falsifiers / max(1, total_candidates),
             },
         }
+

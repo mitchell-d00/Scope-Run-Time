@@ -31,10 +31,10 @@ python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 
 # Install in development mode
-pip install -e ".[pytorch]"
+pip install -e ".[dev]"
 
-# Install development dependencies
-pip install -r requirements.txt
+# Alternatively, install development tools from requirements.txt
+# pip install -r requirements.txt
 ```
 
 ## Code Standards
@@ -129,3 +129,4 @@ Use constraint-first language:
 ## Research Grounding
 
 See RESEARCH_REFERENCES.md for connections between implementation and peer-reviewed theory.
+
