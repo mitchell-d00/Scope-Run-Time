@@ -936,3 +936,6 @@ For development and research contributions, see [RESEARCH_REFERENCES.md](RESEARC
 
 See LICENSE file for terms.
 
+## License
+
+MIT — see [LICENSE](LICENSE).
